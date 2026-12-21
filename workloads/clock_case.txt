@@ -1,0 +1,8 @@
+# Own Clock case: one process, 14 references, 4 frames.
+# The table of frames, reference bits and hand is worked out on paper
+# (Appendix A of progress report 2), before running ossim.
+#   ./ossim workloads/clock_case.txt --frames 4 --replace clock --trace
+
+process P1 arrive=0 pages=6
+    cpu 14 refs=5,4,3,1,2,4,1,0,3,1,2,1,0,5
+end

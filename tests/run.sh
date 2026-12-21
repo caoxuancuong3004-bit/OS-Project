@@ -103,7 +103,14 @@ check "Deadlock workload under FCFS: no deadlock, all finish" \
 # --- checkpoint 2 ----------------------------------------------------------
 check "Paging: LRU, 3 frames -> 12 faults (textbook Sec. 10.4.4)" \
       "$BIN workloads/paging_p1.txt --frames 3 --replace lru" "page_faults=12"
-# TODO: a Clock case you computed by hand (the textbook has none, make one).
+# Clock on our own string. Work out the faults on paper first, then replace ??
+# by that number and remove the '#' of the two lines below.
+#check "Paging: Clock, 4 frames, own string (by hand, Appendix A)" \
+#      "$BIN workloads/clock_case.txt --frames 4 --replace clock" "page_faults=??"
+for r in lru clock; do
+    check "Mixed workload finishes under $r with 1 frame" \
+          "$BIN workloads/mixed.txt --sched rr --quantum 3 --frames 1 --replace $r" "finished=4/4"
+done
 
 check "Disk: SSTF, head 53 -> 236" \
       "$BIN workloads/disk_textbook.txt --no-paging --head 53 --disk sstf" "head_movement=236"

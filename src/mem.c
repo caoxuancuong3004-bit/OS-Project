@@ -1,11 +1,10 @@
 /*
  * mem.c: paging with global replacement.
  *
- * FIFO is given: it evicts the page that was loaded first.
- * TODO checkpoint 2: LRU with frames[i].last_used, and Clock with a hand
- * that goes round the frame table and frames[i].referenced (set on every
- * hit, cleared when the hand passes). Both are replacer_t, like FIFO. Put
- * them in all[] below when they work.
+ * FIFO (given) evicts the page that was loaded first.
+ * LRU evicts the page with the oldest frames[i].last_used.
+ * Clock moves a hand round the frame table and gives every page whose
+ * frames[i].referenced is set a second chance.
  */
 #include <string.h>
 #include "mem.h"
@@ -33,20 +32,55 @@ static void fifo_on_install(int f) { frames[f].loaded_at = now; }
 
 static replacer_t rep_fifo = { "fifo", fifo_init, fifo_victim, fifo_on_hit, fifo_on_install };
 
-/* LRU
- * TODO: the victim is the frame with the smallest last_used, among frames
- * with used && !loading. last_used has to be updated on every hit. Look at
- * mem_access() below before you do it again in on_hit. */
-static void lru_init(void) { die("replacement 'lru' is not implemented yet (src/mem.c)"); }
-static replacer_t rep_lru = { "lru", lru_init, NULL, NULL, NULL };
+/* LRU: the victim is the frame with the smallest last_used, among frames
+ * that hold a page and are not loading. mem_access() writes last_used on
+ * every hit and mem_install() when a page is loaded, so the hooks are empty.
+ * Two frames can have the same last_used when one page is installed and
+ * another one is hit in the same tick; then the lower frame number goes. */
+static void lru_init(void) {}
 
-/* Clock
- * TODO: second chance. Keep a `hand` that stays between calls. Move it
- * round the frames: if referenced is true, clear it and go on; the first
- * frame with referenced == false is the victim. Skip frames that are free
- * or still loading. */
-static void clock_init(void) { die("replacement 'clock' is not implemented yet (src/mem.c)"); }
-static replacer_t rep_clock = { "clock", clock_init, NULL, NULL, NULL };
+static int lru_victim(void)
+{
+    int best = -1;
+    for (int i = 0; i < nframes; i++) {
+        if (!frames[i].used || frames[i].loading) continue;
+        if (best < 0 || frames[i].last_used < frames[best].last_used) best = i;
+    }
+    return best;
+}
+
+static void lru_on_hit(int f)     { (void)f; }
+static void lru_on_install(int f) { (void)f; }
+
+static replacer_t rep_lru = { "lru", lru_init, lru_victim, lru_on_hit, lru_on_install };
+
+/* Clock (second chance): the hand stays where it is between calls. Going
+ * round the frames, a page with referenced == true loses the bit and is
+ * passed; the first page with referenced == false is the victim, and the
+ * hand stops at the frame after it. Free and loading frames are skipped and
+ * not changed. The first round clears every bit, so two rounds are enough.
+ * The bit is set when a page is loaded (mem_install) and on every hit
+ * (mem_access), so the hooks are empty. */
+static int clock_hand = 0;
+
+static void clock_init(void) { clock_hand = 0; }
+
+static int clock_victim(void)
+{
+    for (int step = 0; step < 2 * nframes; step++) {
+        int f = clock_hand;
+        clock_hand = (clock_hand + 1) % nframes;
+        if (!frames[f].used || frames[f].loading) continue;
+        if (!frames[f].referenced) return f;
+        frames[f].referenced = false;              /* second chance */
+    }
+    return -1;                                     /* every frame is loading */
+}
+
+static void clock_on_hit(int f)     { (void)f; }
+static void clock_on_install(int f) { (void)f; }
+
+static replacer_t rep_clock = { "clock", clock_init, clock_victim, clock_on_hit, clock_on_install };
 
 static replacer_t *all[] = { &rep_fifo, &rep_lru, &rep_clock };
 
