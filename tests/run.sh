@@ -118,6 +118,22 @@ check "Disk: SCAN moving down, head 53 -> 236" \
       "$BIN workloads/disk_textbook.txt --no-paging --head 53 --direction down --disk scan" "head_movement=236"
 check "Disk: C-LOOK moving up, head 53 -> 322" \
       "$BIN workloads/disk_textbook.txt --no-paging --head 53 --direction up --disk clook" "head_movement=322"
+# Requests that arrive while the disk is busy (by hand). Service time =
+# ceil(move/10) + 1. SSTF only chooses among requests already submitted when
+# the disk becomes free:
+#   t=0  head 50, only 100 waits            -> 100 (move 50, done t=6)
+#   t=6  waiting 160, 45, 30                -> 45  (move 55, done t=13)
+#   t=13 waiting 160, 30, 55, 35            -> 55  (move 10, tie with 35, 55 is older; done t=15)
+#   t=15 waiting 160, 30, 35                -> 35  (move 20, done t=18)
+#   t=18 waiting 160, 30                    -> 30  (move 5,  done t=20)
+#   t=20 waiting 160                        -> 160 (move 130, done t=34)
+#   total 50+55+10+20+5+130 = 270. D2 (cyl 160) waits 18 ticks: SSTF starvation.
+check "Disk: SSTF, requests arrive while the disk is busy -> 270" \
+      "$BIN workloads/disk_busy.txt --no-paging --head 50 --direction up --disk sstf" "head_movement=270"
+for d in sstf scan clook; do
+    check "Mixed workload finishes under $d" \
+          "$BIN workloads/mixed.txt --sched rr --quantum 3 --frames 6 --disk $d" "finished=4/4"
+done
 
 echo "---"
 echo "$pass passed, $skip skipped (not implemented yet), $([ $fail = 0 ] && echo 0 || echo some) failed"

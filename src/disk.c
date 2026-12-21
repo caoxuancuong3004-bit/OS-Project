@@ -1,17 +1,13 @@
 /*
  * disk.c: one disk, one head, one request served at a time.
  *
- * FCFS is given.
- * TODO checkpoint 2:
- *   SSTF    the request nearest to the head.
- *   SCAN    keep going in the current direction, go to the edge of the
- *           disk, then turn around. Tell disk_kick() about the trip to the
- *           edge with via[] (see disk.h) so it is counted.
- *   C-LOOK  serve requests in the current direction up to the last one,
- *           then jump to the lowest request and go on.
+ * FCFS (given)  the oldest request.
+ * SSTF          the request nearest to the head.
+ * SCAN          keep going in the current direction, go to the edge of the
+ *               disk, then turn around.
+ * C-LOOK        go in one direction up to the last request, then jump back
+ *               to the first one and go on in the same direction.
  * Each one is a pick() function over the pending requests.
- * workloads/disk_textbook.txt with --head and --direction gives the
- * textbook numbers.
  */
 #include <stdlib.h>
 #include <string.h>
@@ -39,19 +35,58 @@ static int  fcfs_pick(const dreq_t *p, int n, int h, int *dir, int via[2])
 }
 static disk_sched_t ds_fcfs = { "fcfs", fcfs_init, fcfs_pick };
 
-/* SSTF
- * TODO: return the index with the smallest |cylinder - h|. Can a request
- * starve? Say something about it in your report (Sec. 11.2.2). */
-static void sstf_init(void) { die("disk scheduler 'sstf' is not implemented yet (src/disk.c)"); }
-static disk_sched_t ds_sstf = { "sstf", sstf_init, NULL };
+/* The request nearest to h. dir > 0: only cylinders >= h, dir < 0: only
+ * cylinders <= h, dir == 0: both sides. A request at h itself always counts.
+ * pending[] is in the order of submission, so with < the oldest request wins
+ * a tie. Returns -1 if there is none. */
+static int nearest(const dreq_t *p, int n, int h, int dir)
+{
+    int best = -1;
+    for (int i = 0; i < n; i++) {
+        if (dir > 0 && p[i].cylinder < h) continue;
+        if (dir < 0 && p[i].cylinder > h) continue;
+        if (best < 0 || abs(p[i].cylinder - h) < abs(p[best].cylinder - h)) best = i;
+    }
+    return best;
+}
 
-/* SCAN */
-static void scan_init(void) { die("disk scheduler 'scan' is not implemented yet (src/disk.c)"); }
-static disk_sched_t ds_scan = { "scan", scan_init, NULL };
+/* SSTF: the nearest request on either side. A far request can starve while
+ * nearer ones keep arriving (Sec. 11.2.2). */
+static void sstf_init(void) {}
+static int  sstf_pick(const dreq_t *p, int n, int h, int *dir, int via[2])
+{
+    (void)dir; (void)via;
+    return nearest(p, n, h, 0);
+}
+static disk_sched_t ds_sstf = { "sstf", sstf_init, sstf_pick };
 
-/* C-LOOK */
-static void clook_init(void) { die("disk scheduler 'clook' is not implemented yet (src/disk.c)"); }
-static disk_sched_t ds_clook = { "clook", clook_init, NULL };
+/* SCAN: the nearest request in the current direction. If there is none, the
+ * head first goes to the edge (via[0], so disk_kick() counts the trip) and
+ * turns around. It only moves when a request is waiting. */
+static void scan_init(void) {}
+static int  scan_pick(const dreq_t *p, int n, int h, int *dir, int via[2])
+{
+    int i = nearest(p, n, h, *dir);
+    if (i >= 0) return i;
+    via[0] = *dir > 0 ? cfg.cylinders - 1 : 0;
+    *dir = -*dir;
+    return nearest(p, n, via[0], *dir);
+}
+static disk_sched_t ds_scan = { "scan", scan_init, scan_pick };
+
+/* C-LOOK: the nearest request in the current direction. If there is none,
+ * jump to the request farthest behind: the lowest one when moving up, the
+ * highest one when moving down. The direction never changes and the head
+ * does not go to the edge. The jump is counted as head movement. */
+static void clook_init(void) {}
+static int  clook_pick(const dreq_t *p, int n, int h, int *dir, int via[2])
+{
+    (void)via;
+    int i = nearest(p, n, h, *dir);
+    if (i >= 0) return i;
+    return nearest(p, n, *dir > 0 ? 0 : cfg.cylinders - 1, *dir);
+}
+static disk_sched_t ds_clook = { "clook", clook_init, clook_pick };
 
 static disk_sched_t *all[] = { &ds_fcfs, &ds_sstf, &ds_scan, &ds_clook };
 

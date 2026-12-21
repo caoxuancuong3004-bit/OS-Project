@@ -1,0 +1,24 @@
+# Requests that arrive while the disk is busy. The head starts at 50 and the
+# first request moves it to 100, which takes ceil(50/10) + 1 = 6 ticks, so
+# the others arrive during the seek or while the second one is served.
+# The order of service is worked out on paper (Appendix A).
+#   ./ossim workloads/disk_busy.txt --no-paging --head 50 --direction up --disk sstf --trace
+
+process D1 arrive=0 pages=1
+    disk 100
+end
+process D2 arrive=2 pages=1
+    disk 160
+end
+process D3 arrive=5 pages=1
+    disk 45
+end
+process D4 arrive=6 pages=1
+    disk 30
+end
+process D5 arrive=7 pages=1
+    disk 55
+end
+process D6 arrive=8 pages=1
+    disk 35
+end
