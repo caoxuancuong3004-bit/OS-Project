@@ -135,6 +135,20 @@ for d in sstf scan clook; do
           "$BIN workloads/mixed.txt --sched rr --quantum 3 --frames 6 --disk $d" "finished=4/4"
 done
 
+# --- workload generator (needs python3) --------------------------------------
+a=$(python3 gen/gen.py --seed 5); b=$(python3 gen/gen.py --seed 5); c=$(python3 gen/gen.py --seed 6)
+same=no; [ -n "$a" ] && [ "$a" = "$b" ] && [ "$a" != "$c" ] && same=yes
+check "Generator: same seed gives the same file, another seed does not" \
+      "echo reproducible=$same" "reproducible=yes"
+
+seed=1; done_ok=0
+while [ $seed -le 100 ]; do
+    python3 gen/gen.py --seed $seed --lock-prob 0.3 -o build/gen.txt &&
+        $BIN build/gen.txt --sched rr --frames 16 | grep -qw "finished=5/5" && done_ok=$((done_ok + 1))
+    seed=$((seed + 1))
+done
+check "Generator: every process finishes for seeds 1..100" "echo seeds_ok=$done_ok" "seeds_ok=100"
+
 echo "---"
 echo "$pass passed, $skip skipped (not implemented yet), $([ $fail = 0 ] && echo 0 || echo some) failed"
 exit $fail
