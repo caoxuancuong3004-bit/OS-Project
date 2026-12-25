@@ -1,6 +1,6 @@
-# Three CPU-bound processes with tickets 3 : 2 : 1, for the stride
-# scheduler. The bursts have the same ratio, so with --quantum 2 the schedule
-# is two identical rounds of 6 quanta.
+# Three CPU-bound processes with tickets 3 : 2 : 1, for the stride and lottery
+# schedulers. The bursts have the same ratio, so with --quantum 2 the stride
+# schedule is two identical rounds of 6 quanta.
 #   ./ossim workloads/tickets.txt --sched stride --quantum 2 --no-paging --gantt
 
 process A arrive=0 tickets=3

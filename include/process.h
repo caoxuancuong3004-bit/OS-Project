@@ -59,7 +59,7 @@ typedef struct pcb {
     /* Scheduling. Your schedulers can use these as they like. */
     int      quantum_used;    /* ticks run since the last dispatch (RR) */
     int      level;           /* MLFQ level */
-    int      tickets;         /* stride: share of the CPU, 1..MAX_TICKETS */
+    int      tickets;         /* stride, lottery: share of the CPU, 1..MAX_TICKETS */
     long long pass;           /* stride: grows by STRIDE_L / tickets per tick run */
     tick_t   ready_since;     /* when it last became READY */
 

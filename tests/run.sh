@@ -159,7 +159,20 @@ shares() {   # shares <ossim options>
 check "Stride 3:2:1: 600 ticks are shared 300, 200, 100" \
       "echo cpu=$(shares --sched stride --max-ticks 600)" "cpu=300,200,100"
 
-for s in stride; do
+# Lottery is random: the same seed must repeat the run, and over 60000 ticks
+# (30000 draws) the shares must be within 2 points of 1/2, 1/3, 1/6.
+a=$(shares --sched lottery --seed 5 --max-ticks 600)
+b=$(shares --sched lottery --seed 5 --max-ticks 600)
+c=$(shares --sched lottery --seed 6 --max-ticks 600)
+same=no; [ -n "$a" ] && [ "$a" = "$b" ] && [ "$a" != "$c" ] && same=yes
+check "Lottery: same seed gives the same run, another seed does not" \
+      "echo reproducible=$same" "reproducible=yes"
+near=$(shares --sched lottery --seed 1 --max-ticks 60000 | awk -F, '
+    function off(x, y) { return x > y ? x - y : y - x }
+    { print (off($1, 30000) <= 1200 && off($2, 20000) <= 1200 && off($3, 10000) <= 1200) ? "yes" : "no" }')
+check "Lottery 3:2:1: shares close to 1/2, 1/3, 1/6 after 60000 ticks" "echo near=$near" "near=yes"
+
+for s in stride lottery; do
     check "Mixed workload finishes under $s" \
           "$BIN workloads/mixed.txt --sched $s --quantum 3 --frames 6" "finished=4/4"
     check "Producer/consumer completes under $s" \

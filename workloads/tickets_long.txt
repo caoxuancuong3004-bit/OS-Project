@@ -1,6 +1,6 @@
 # Tickets 3 : 2 : 1 again, but nobody finishes: use it with --max-ticks to see
 # how the shares of the CPU approach 1/2, 1/3 and 1/6.
-#   ./ossim workloads/tickets_long.txt --sched stride --quantum 2 --no-paging --max-ticks 600
+#   ./ossim workloads/tickets_long.txt --sched lottery --seed 7 --quantum 2 --no-paging --max-ticks 600
 
 process A arrive=0 tickets=3
     cpu 1000000

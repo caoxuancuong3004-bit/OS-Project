@@ -30,8 +30,9 @@ typedef long tick_t;
 
 typedef struct config {
     const char *workload_path;
-    const char *sched_name;      /* fcfs, rr, sjf, srtf, prio, mlfq, stride */
-    int         quantum;         /* quantum of RR, PRIO and stride; base quantum of MLFQ */
+    const char *sched_name;      /* fcfs, rr, sjf, srtf, prio, mlfq, stride, lottery */
+    int         quantum;         /* quantum of RR, PRIO, stride and lottery; base quantum of MLFQ */
+    int         seed;            /* --seed, random numbers of the lottery scheduler */
     int         frames;
     const char *replace_name;    /* fifo, lru, clock */
     const char *disk_name;       /* fcfs, sstf, scan, clook */

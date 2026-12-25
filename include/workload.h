@@ -16,8 +16,8 @@
  *   end
  *
  * Processes get pids 1, 2, 3, ... in the order of the file. If not given,
- * prio=5, pages=4 and tickets=1. Only the stride scheduler looks at
- * the tickets. A cpu op without refs= goes through pages 0, 1, ...,
+ * prio=5, pages=4 and tickets=1. Only the stride and lottery schedulers
+ * look at the tickets. A cpu op without refs= goes through pages 0, 1, ...,
  * pages-1 again and again. A refs list shorter than the burst starts again
  * from the beginning.
  */

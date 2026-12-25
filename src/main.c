@@ -21,8 +21,9 @@ static void usage(void)
 {
     printf("usage: ossim <workload> [options]\n"
            "  --sched NAME        fcfs | rr | sjf | srtf | prio | mlfq |\n"
-           "                      stride (tickets= in the workload)        (default fcfs)\n"
+           "                      stride | lottery (tickets= in the workload) (default fcfs)\n"
            "  --quantum N         time quantum in ticks (all but fcfs, sjf, srtf) (default 4)\n"
+           "  --seed N            random seed of the lottery scheduler     (default 1)\n"
            "  --frames N          physical frames                          (default 64)\n"
            "  --replace NAME      fifo | lru | clock                        (default fifo)\n"
            "  --disk NAME         fcfs | sstf | scan | clook                (default fcfs)\n"
@@ -62,7 +63,7 @@ static const char *need_str(int argc, char **argv, int *i)
 int main(int argc, char **argv)
 {
     cfg = (config_t){
-        .sched_name = "fcfs", .quantum = 4, .frames = 64, .replace_name = "fifo",
+        .sched_name = "fcfs", .quantum = 4, .seed = 1, .frames = 64, .replace_name = "fifo",
         .disk_name = "fcfs", .cylinders = 200, .head = 0, .direction = +1,
         .seek_cost = 1, .seek_speed = 10, .transfer_cost = 1,
         .max_ticks = MAX_TICKS_DEF, .deadlock_interval = 0,
@@ -74,6 +75,7 @@ int main(int argc, char **argv)
         if      (!strcmp(a, "--help") || !strcmp(a, "-h")) { usage(); return 0; }
         else if (!strcmp(a, "--sched"))          cfg.sched_name = need_str(argc, argv, &i);
         else if (!strcmp(a, "--quantum"))        cfg.quantum = need_int(argc, argv, &i);
+        else if (!strcmp(a, "--seed"))           cfg.seed = need_int(argc, argv, &i);
         else if (!strcmp(a, "--frames"))         cfg.frames = need_int(argc, argv, &i);
         else if (!strcmp(a, "--replace"))        cfg.replace_name = need_str(argc, argv, &i);
         else if (!strcmp(a, "--disk"))           cfg.disk_name = need_str(argc, argv, &i);

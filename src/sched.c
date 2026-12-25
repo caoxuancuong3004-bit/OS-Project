@@ -1,14 +1,15 @@
 /*
  * sched.c: CPU schedulers.
  *
- * FCFS and RR are given. Checkpoint 1: sjf, srtf, prio, mlfq. Theme: stride.
- * Each one is a scheduler_t with the same hooks as FCFS and RR,
+ * FCFS and RR are given. Checkpoint 1: sjf, srtf, prio, mlfq. Theme: stride
+ * and lottery. Each one is a scheduler_t with the same hooks as FCFS and RR,
  * with notes above it. Functions they use:
  *   proc_burst_remaining(p)   ticks left in p's current cpu burst
  *   proc_total_remaining(p)   cpu ticks left in the whole process
  *   q_pop_min(&q, key)        remove the element with the smallest key
  *   q_min_key(&q, key)        the smallest key, without removing (for preemption)
  */
+#include <stdint.h>
 #include <string.h>
 #include "sched.h"
 #include "queue.h"
@@ -231,11 +232,11 @@ static scheduler_t sched_mlfq = {
     mlfq_on_dispatch, mlfq_on_tick, mlfq_ready_count
 };
 
-/* Proportional share (project theme). Every process has tickets (tickets= in
- * the workload, 1 if not given) and should get a share of the CPU equal to its
- * share of the tickets of the processes that want to run. A process runs for
- * cfg.quantum ticks, like RR; only the choice of the next one is different.
- * An arrival never preempts the running process. */
+/* Proportional share (project theme): stride and lottery. Every process has
+ * tickets (tickets= in the workload, 1 if not given) and should get a share
+ * of the CPU equal to its share of the tickets of the processes that want to
+ * run. Both run a process for cfg.quantum ticks, like RR; only the choice of
+ * the next one is different. An arrival never preempts the running process. */
 
 /* STRIDE: deterministic. Each process has a pass value, which grows by
  * STRIDE_L / tickets for every tick it runs, so more tickets = slower growth.
@@ -310,9 +311,67 @@ static scheduler_t sched_stride = {
     stride_on_dispatch, stride_on_tick, stride_ready_count
 };
 
+/* LOTTERY: random. For every quantum pick() draws one of the tickets of the
+ * READY processes, and its owner runs. A process whose quantum is over goes
+ * back to the queue first, so it takes part in the draw and can win again.
+ * The shares are only right on average, over many quanta.
+ * We have our own random numbers and not rand(), because rand() differs from
+ * one C library to another and a seed must give the same run everywhere. */
+static queue_t  lottery_q;
+static uint64_t lottery_state;
+
+/* splitmix64 (Steele, Lea, Flood 2014; code after S. Vigna, public domain). */
+static uint64_t lottery_random(void)
+{
+    uint64_t z = (lottery_state += UINT64_C(0x9e3779b97f4a7c15));
+    z = (z ^ (z >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+    z = (z ^ (z >> 27)) * UINT64_C(0x94d049bb133111eb);
+    return z ^ (z >> 31);
+}
+
+static void lottery_init(void)
+{
+    q_init(&lottery_q);
+    lottery_state = (uint64_t)cfg.seed;
+}
+
+static void lottery_enqueue(pcb_t *p) { q_push(&lottery_q, p); }
+
+static pcb_t *lottery_pick(void)
+{
+    int total = 0;
+    for (int i = 0; i < q_size(&lottery_q); i++) total += q_at(&lottery_q, i)->tickets;
+    if (total == 0) return NULL;                       /* nobody is ready */
+
+    int win = (int)(lottery_random() % (uint64_t)total);   /* ticket 0..total-1 */
+    int i = 0, before = 0;                             /* tickets in front of process i */
+    while (before + q_at(&lottery_q, i)->tickets <= win) before += q_at(&lottery_q, i++)->tickets;
+
+    pcb_t *p = q_at(&lottery_q, i);
+    trace("lottery: ticket %d of %d wins, P%d", win, total, p->pid);
+    q_remove(&lottery_q, p);
+    return p;
+}
+
+static void lottery_on_dispatch(pcb_t *p) { p->quantum_used = 0; }
+static void lottery_on_tick(pcb_t *r)     { r->quantum_used++; }
+static int  lottery_ready_count(void)     { return q_size(&lottery_q); }
+
+static bool lottery_should_preempt(pcb_t *r)           /* the same as RR */
+{
+    if (r->quantum_used < cfg.quantum) return false;
+    r->quantum_used = 0;
+    return !q_empty(&lottery_q);
+}
+
+static scheduler_t sched_lottery = {
+    "lottery", lottery_init, lottery_enqueue, lottery_should_preempt, lottery_pick,
+    lottery_on_dispatch, lottery_on_tick, lottery_ready_count
+};
+
 static scheduler_t *all[] = {
     &sched_fcfs, &sched_rr, &sched_sjf, &sched_srtf, &sched_prio, &sched_mlfq,
-    &sched_stride
+    &sched_stride, &sched_lottery
 };
 
 void sched_select(const char *name)
@@ -324,5 +383,5 @@ void sched_select(const char *name)
             return;
         }
     }
-    die("unknown scheduler '%s' (fcfs, rr, sjf, srtf, prio, mlfq, stride)", name);
+    die("unknown scheduler '%s' (fcfs, rr, sjf, srtf, prio, mlfq, stride, lottery)", name);
 }

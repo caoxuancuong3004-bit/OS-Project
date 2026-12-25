@@ -33,12 +33,12 @@ the other files. The workload format is in `include/workload.h`.
 
 ## Theme: proportional-share scheduling
 
-`--sched stride` shares the CPU by the `tickets=` of each process. Without it
-nothing changes.
+`--sched stride` and `--sched lottery` share the CPU by the `tickets=` of each
+process; `--seed N` repeats a lottery run. Without them nothing changes.
 
 ```
 ./ossim workloads/tickets.txt --sched stride --quantum 2 --no-paging --gantt
-./ossim workloads/tickets_long.txt --sched stride --quantum 2 --no-paging --max-ticks 600
+./ossim workloads/tickets_long.txt --sched lottery --seed 7 --quantum 2 --no-paging --max-ticks 600
 ```
 
 `make test` prints SKIP for a policy that is not written yet, and PASS or
