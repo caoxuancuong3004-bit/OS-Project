@@ -41,5 +41,7 @@ process; `--seed N` repeats a lottery run. Without them nothing changes.
 ./ossim workloads/tickets_long.txt --sched lottery --seed 7 --quantum 2 --no-paging --max-ticks 600
 ```
 
+The experiments of the report are in `experiments/`.
+
 `make test` prints SKIP for a policy that is not written yet, and PASS or
 FAIL once it is.

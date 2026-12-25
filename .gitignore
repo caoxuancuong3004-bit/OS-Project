@@ -4,3 +4,4 @@ ossim.exe
 *.o
 *.csv
 .DS_Store
+!experiments/results/*.csv

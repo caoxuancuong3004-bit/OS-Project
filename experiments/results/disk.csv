@@ -1,0 +1,9 @@
+pattern,policy,movement_per_request,avg_disk_wait,ticks,unfinished_runs
+uniform,fcfs,67.58,73.46,1212.4,0
+uniform,sstf,19.20,23.68,506.9,0
+uniform,scan,23.39,26.13,568.4,0
+uniform,clook,25.20,29.50,594.5,0
+hotspot,fcfs,44.32,50.51,879.5,0
+hotspot,sstf,15.42,18.37,450.6,0
+hotspot,scan,24.78,25.50,583.3,0
+hotspot,clook,19.35,23.94,506.6,0
