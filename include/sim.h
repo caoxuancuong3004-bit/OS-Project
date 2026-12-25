@@ -23,14 +23,15 @@
 #define MAX_PAGES      1024    /* virtual pages per process */
 #define MAX_DISK_REQ   1024    /* requests waiting for the disk */
 #define MAX_EVENTS     8192
+#define MAX_TICKETS    1000    /* tickets= of one process */
 #define MAX_TICKS_DEF  100000  /* default --max-ticks, stops runs that never end */
 
 typedef long tick_t;
 
 typedef struct config {
     const char *workload_path;
-    const char *sched_name;      /* fcfs, rr, sjf, srtf, prio, mlfq */
-    int         quantum;         /* RR quantum, and the base quantum of MLFQ */
+    const char *sched_name;      /* fcfs, rr, sjf, srtf, prio, mlfq, stride */
+    int         quantum;         /* quantum of RR, PRIO and stride; base quantum of MLFQ */
     int         frames;
     const char *replace_name;    /* fifo, lru, clock */
     const char *disk_name;       /* fcfs, sstf, scan, clook */

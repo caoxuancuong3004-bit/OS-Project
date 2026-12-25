@@ -1,9 +1,9 @@
 /*
  * sched.c: CPU schedulers.
  *
- * FCFS and RR are given. TODO checkpoint 1: sjf, srtf, prio, mlfq.
- * Each one is a scheduler_t with the same hooks as FCFS and RR. There are
- * notes above each stub. Functions you will probably need:
+ * FCFS and RR are given. Checkpoint 1: sjf, srtf, prio, mlfq. Theme: stride.
+ * Each one is a scheduler_t with the same hooks as FCFS and RR,
+ * with notes above it. Functions they use:
  *   proc_burst_remaining(p)   ticks left in p's current cpu burst
  *   proc_total_remaining(p)   cpu ticks left in the whole process
  *   q_pop_min(&q, key)        remove the element with the smallest key
@@ -231,8 +231,88 @@ static scheduler_t sched_mlfq = {
     mlfq_on_dispatch, mlfq_on_tick, mlfq_ready_count
 };
 
+/* Proportional share (project theme). Every process has tickets (tickets= in
+ * the workload, 1 if not given) and should get a share of the CPU equal to its
+ * share of the tickets of the processes that want to run. A process runs for
+ * cfg.quantum ticks, like RR; only the choice of the next one is different.
+ * An arrival never preempts the running process. */
+
+/* STRIDE: deterministic. Each process has a pass value, which grows by
+ * STRIDE_L / tickets for every tick it runs, so more tickets = slower growth.
+ * pick() takes the READY process with the smallest pass (on a tie the lower
+ * pid). Counting ticks instead of quanta means that a process that blocks in
+ * the middle of its quantum pays only for what it used.
+ *
+ * stride_now is the pass at which the current quantum started. A process that
+ * becomes READY with a smaller pass is moved up to it. Without this rule a
+ * process that arrives late or was blocked for long would come back with a
+ * very small pass and keep the CPU until it had caught up.
+ *
+ * STRIDE_L = 720720 can be divided by every number from 1 to 16, so with such
+ * tickets there is no rounding and the numbers can be checked by hand. */
+#define STRIDE_L 720720
+
+static queue_t   stride_q;
+static long long stride_now;
+
+static void stride_init(void)
+{
+    q_init(&stride_q);
+    stride_now = 0;
+    for (int i = 0; i < nprocs; i++) procs[i].pass = 0;
+}
+
+static void stride_enqueue(pcb_t *p)
+{
+    if (p->pass < stride_now) p->pass = stride_now;
+    q_push(&stride_q, p);
+}
+
+static pcb_t *stride_pick(void)
+{
+    pcb_t *best = q_peek(&stride_q);
+    if (!best) return NULL;
+    for (int i = 1; i < q_size(&stride_q); i++) {
+        pcb_t *p = q_at(&stride_q, i);
+        if (p->pass < best->pass || (p->pass == best->pass && p->pid < best->pid)) best = p;
+    }
+    q_remove(&stride_q, best);
+    return best;
+}
+
+static void stride_on_dispatch(pcb_t *p)
+{
+    p->quantum_used = 0;
+    stride_now = p->pass;
+    trace("stride: P%d has the smallest pass, %lld", p->pid, p->pass);
+}
+
+static void stride_on_tick(pcb_t *r)
+{
+    r->quantum_used++;
+    r->pass += STRIDE_L / r->tickets;
+}
+
+/* As in RR. If nobody is ready it keeps the CPU and a new quantum starts. */
+static bool stride_should_preempt(pcb_t *r)
+{
+    if (r->quantum_used < cfg.quantum) return false;
+    if (!q_empty(&stride_q)) return true;
+    r->quantum_used = 0;
+    stride_now = r->pass;
+    return false;
+}
+
+static int stride_ready_count(void) { return q_size(&stride_q); }
+
+static scheduler_t sched_stride = {
+    "stride", stride_init, stride_enqueue, stride_should_preempt, stride_pick,
+    stride_on_dispatch, stride_on_tick, stride_ready_count
+};
+
 static scheduler_t *all[] = {
-    &sched_fcfs, &sched_rr, &sched_sjf, &sched_srtf, &sched_prio, &sched_mlfq
+    &sched_fcfs, &sched_rr, &sched_sjf, &sched_srtf, &sched_prio, &sched_mlfq,
+    &sched_stride
 };
 
 void sched_select(const char *name)
@@ -244,5 +324,5 @@ void sched_select(const char *name)
             return;
         }
     }
-    die("unknown scheduler '%s' (fcfs, rr, sjf, srtf, prio, mlfq)", name);
+    die("unknown scheduler '%s' (fcfs, rr, sjf, srtf, prio, mlfq, stride)", name);
 }

@@ -103,10 +103,11 @@ check "Deadlock workload under FCFS: no deadlock, all finish" \
 # --- checkpoint 2 ----------------------------------------------------------
 check "Paging: LRU, 3 frames -> 12 faults (textbook Sec. 10.4.4)" \
       "$BIN workloads/paging_p1.txt --frames 3 --replace lru" "page_faults=12"
-# Clock on our own string. Work out the faults on paper first, then replace ??
-# by that number and remove the '#' of the two lines below.
-#check "Paging: Clock, 4 frames, own string (by hand, Appendix A)" \
-#      "$BIN workloads/clock_case.txt --frames 4 --replace clock" "page_faults=??"
+# Clock on our own string 5,4,3,1,2,4,1,0,3,1,2,1,0,5: faults on 5,4,3,1 (free
+# frames), 2 (evicts 5), 0 (evicts 3), 3 (evicts 4), 5 (evicts 0) = 8. The table
+# with the reference bits and the hand is in Appendix A of the report.
+check "Paging: Clock, 4 frames, own string -> 8 faults" \
+      "$BIN workloads/clock_case.txt --frames 4 --replace clock" "page_faults=8"
 for r in lru clock; do
     check "Mixed workload finishes under $r with 1 frame" \
           "$BIN workloads/mixed.txt --sched rr --quantum 3 --frames 1 --replace $r" "finished=4/4"
@@ -133,6 +134,36 @@ check "Disk: SSTF, requests arrive while the disk is busy -> 270" \
 for d in sstf scan clook; do
     check "Mixed workload finishes under $d" \
           "$BIN workloads/mixed.txt --sched rr --quantum 3 --frames 6 --disk $d" "finished=4/4"
+done
+
+# --- theme: proportional-share scheduling ------------------------------------
+# Stride, tickets 3:2:1, quantum 2. In units of STRIDE_L/6 the pass grows by
+# 2, 3, 6 per tick, so by 4, 6, 12 per quantum. Pass of A,B,C before each quantum:
+#   t=0  0, 0, 0   -> A (tie, lower pid)     t=6  4, 6,12  -> A
+#   t=2  4, 0, 0   -> B (tie, lower pid)     t=8  8, 6,12  -> B
+#   t=4  4, 6, 0   -> C                      t=10 8,12,12  -> A
+#   t=12 12,12,12  -> the same round again: A B C A B A
+# Every 6 quanta: 3 for A, 2 for B, 1 for C. A 0-1 | B 2-3 | C 4-5 | A 6-7 | B 8-9
+#   | A 10-13 | B 14-15 | C 16-17 | A 18-19 | B 20-21 | A 22-23   (11 switches)
+#   finish 24,22,18; waiting 12,14,14 = 40/3; response 0,2,4 = 6/3
+STRIDE="$BIN workloads/tickets.txt --sched stride --quantum 2 --no-paging"
+check "Stride 3:2:1: avg waiting 13.33"   "$STRIDE" "avg_waiting=13.33"
+check "Stride 3:2:1: avg response 2.00"   "$STRIDE" "avg_response=2.00"
+check "Stride 3:2:1: 11 context switches" "$STRIDE" "context_switches=11"
+
+# CPU ticks of A, B, C in the report, for processes that never finish.
+shares() {   # shares <ossim options>
+    $BIN workloads/tickets_long.txt --quantum 2 --no-paging "$@" |
+        awk '$1 ~ /^[123]$/ && NF >= 11 { printf "%s%s", sep, $9; sep = "," }'
+}
+check "Stride 3:2:1: 600 ticks are shared 300, 200, 100" \
+      "echo cpu=$(shares --sched stride --max-ticks 600)" "cpu=300,200,100"
+
+for s in stride; do
+    check "Mixed workload finishes under $s" \
+          "$BIN workloads/mixed.txt --sched $s --quantum 3 --frames 6" "finished=4/4"
+    check "Producer/consumer completes under $s" \
+          "$BIN workloads/producer_consumer.txt --sched $s --quantum 2 --no-paging" "finished=2/2"
 done
 
 # --- workload generator (needs python3) --------------------------------------

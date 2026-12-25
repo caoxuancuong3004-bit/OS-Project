@@ -78,23 +78,26 @@ void workload_load(const char *path)
         } else if (strcmp(tok[0], "process") == 0) {
             if (cur) perr("missing 'end' before new process", NULL);
             if (nprocs >= MAX_PROCS) perr("too many processes", NULL);
-            if (nt < 2) perr("usage: process <name> arrive=<t> [prio=<n>] [pages=<n>]", NULL);
+            if (nt < 2) perr("usage: process <name> arrive=<t> [prio=<n>] [pages=<n>] [tickets=<n>]", NULL);
             cur = &procs[nprocs++];
             memset(cur, 0, sizeof(*cur));
             cur->pid = nprocs;
             strncpy(cur->name, tok[1], MAX_NAME - 1);
             cur->priority = 5;
             cur->pages = 4;
+            cur->tickets = 1;
             cur->arrival = 0;
             for (int i = 2; i < nt; i++) {
                 const char *v;
                 if      ((v = kv(tok[i], "arrive"))) cur->arrival  = num(v);
                 else if ((v = kv(tok[i], "prio")))   cur->priority = num(v);
                 else if ((v = kv(tok[i], "pages")))  cur->pages    = num(v);
+                else if ((v = kv(tok[i], "tickets"))) cur->tickets = num(v);
                 else perr("unknown process attribute", tok[i]);
             }
             if (cur->pages <= 0 || cur->pages > MAX_PAGES) perr("pages out of range", NULL);
             if (cur->arrival < 0) perr("arrive must be >= 0", NULL);
+            if (cur->tickets < 1 || cur->tickets > MAX_TICKETS) perr("tickets must be in 1..1000", NULL);
         } else if (strcmp(tok[0], "end") == 0) {
             if (!cur) perr("'end' without process", NULL);
             if (cur->nops == 0) perr("process has no operations", cur->name);

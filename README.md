@@ -31,5 +31,15 @@ make test
 Read `src/kernel.c` first, the tick loop is there. You normally do not change
 the other files. The workload format is in `include/workload.h`.
 
+## Theme: proportional-share scheduling
+
+`--sched stride` shares the CPU by the `tickets=` of each process. Without it
+nothing changes.
+
+```
+./ossim workloads/tickets.txt --sched stride --quantum 2 --no-paging --gantt
+./ossim workloads/tickets_long.txt --sched stride --quantum 2 --no-paging --max-ticks 600
+```
+
 `make test` prints SKIP for a policy that is not written yet, and PASS or
 FAIL once it is.
